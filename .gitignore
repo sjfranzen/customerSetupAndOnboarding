@@ -1,0 +1,12 @@
+target/
+*.class
+*.jar
+!target/tracker-1.0.0.jar
+.DS_Store
+*.iml
+.idea/
+.settings/
+.classpath
+.project
+nohup.out
+/tmp/

@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Output Job Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f1f5f9; color: #1e293b; }
+    header { background: #2563eb; color: white; padding: 16px 24px; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 1.25rem; font-weight: 600; }
+    header span { font-size: 0.85rem; opacity: 0.8; margin-left: auto; }
+    nav { background: white; border-bottom: 1px solid #e2e8f0; display: flex; gap: 2px; padding: 0 24px; }
+    nav button { background: none; border: none; padding: 12px 16px; cursor: pointer; font-size: 0.9rem; color: #64748b; border-bottom: 2px solid transparent; }
+    nav button.active { color: #2563eb; border-bottom-color: #2563eb; font-weight: 500; }
+    main { padding: 24px; max-width: 1200px; margin: 0 auto; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat { background: white; border-radius: 8px; padding: 16px; border-left: 4px solid #e2e8f0; }
+    .stat.blue { border-left-color: #2563eb; } .stat.green { border-left-color: #16a34a; }
+    .stat.yellow { border-left-color: #ca8a04; } .stat.red { border-left-color: #dc2626; }
+    .stat .label { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat .value { font-size: 2rem; font-weight: 700; margin-top: 4px; }
+    .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 16px; color: #334155; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th { text-align: left; padding: 8px 12px; font-size: 0.75rem; color: #64748b; text-transform: uppercase; border-bottom: 1px solid #e2e8f0; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 500; }
+    .badge.PENDING    { background:#fef3c7; color:#92400e; }
+    .badge.RECEIVED   { background:#dbeafe; color:#1e40af; }
+    .badge.PROCESSING { background:#ede9fe; color:#5b21b6; }
+    .badge.PRINTED    { background:#d1fae5; color:#065f46; }
+    .badge.SHIPPED    { background:#cffafe; color:#155e75; }
+    .badge.GENERATED  { background:#e0f2fe; color:#0c4a6e; }
+    .badge.DELIVERED  { background:#dcfce7; color:#14532d; }
+    .badge.COMPLETED  { background:#bbf7d0; color:#14532d; }
+    .badge.ERROR      { background:#fee2e2; color:#991b1b; }
+    .badge.CANCELLED  { background:#f1f5f9; color:#475569; }
+    .btn { display: inline-block; padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-size: 0.875rem; font-weight: 500; }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-sm { padding: 4px 10px; font-size: 0.8rem; }
+    .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+    .toolbar label { font-size: 0.875rem; color: #475569; }
+    .toolbar input, .toolbar select { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; }
+    .empty { color: #94a3b8; text-align: center; padding: 32px; font-size: 0.9rem; }
+    .tab-content { display: none; } .tab-content.active { display: block; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.8rem; color: #475569; margin-bottom: 4px; }
+    .form-group input, .form-group select { width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; }
+    .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:50; align-items:center; justify-content:center; }
+    .modal.open { display:flex; }
+    .modal-box { background:white; border-radius:10px; padding:24px; width:480px; max-width:95vw; }
+    .modal-box h3 { font-size:1rem; font-weight:600; margin-bottom:16px; }
+    .modal-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+    .btn-ghost { background:#f1f5f9; color:#475569; }
+    #toast { position:fixed; bottom:24px; right:24px; background:#1e293b; color:white; padding:12px 18px; border-radius:8px; font-size:0.875rem; display:none; z-index:100; }
+  </style>
+</head>
+<body>
+<header>
+  <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+  <h1>Output Job Tracker</h1>
+  <span id="clock"></span>
+</header>
+<nav>
+  <button class="active" onclick="showTab('dashboard')">Dashboard</button>
+  <button onclick="showTab('executions')">Job Executions</button>
+  <button onclick="showTab('jobs')">Jobs</button>
+  <button onclick="showTab('customers')">Customers</button>
+</nav>
+<main>
+
+  <!-- DASHBOARD -->
+  <div id="tab-dashboard" class="tab-content active">
+    <div class="toolbar">
+      <label>Date:</label>
+      <input type="date" id="dash-date" />
+      <button class="btn btn-primary btn-sm" onclick="loadDashboard()">Load</button>
+      <button class="btn btn-sm" style="background:#f0fdf4;color:#16a34a" onclick="generateToday()">+ Generate Today's Jobs</button>
+    </div>
+    <div class="stats">
+      <div class="stat blue"><div class="label">Total Jobs</div><div class="value" id="s-total">—</div></div>
+      <div class="stat yellow"><div class="label">Pending</div><div class="value" id="s-pending">—</div></div>
+      <div class="stat blue"><div class="label">In Progress</div><div class="value" id="s-progress">—</div></div>
+      <div class="stat green"><div class="label">Completed</div><div class="value" id="s-completed">—</div></div>
+      <div class="stat red"><div class="label">Errors</div><div class="value" id="s-errors">—</div></div>
+    </div>
+    <div class="card">
+      <h2>Today's Executions</h2>
+      <div id="dash-table"><div class="empty">Select a date and click Load</div></div>
+    </div>
+  </div>
+
+  <!-- EXECUTIONS -->
+  <div id="tab-executions" class="tab-content">
+    <div class="toolbar">
+      <label>Filter by status:</label>
+      <select id="exec-status-filter" onchange="loadExecutions()">
+        <option value="">All</option>
+        <option>PENDING</option><option>RECEIVED</option><option>PROCESSING</option>
+        <option>PRINTED</option><option>SHIPPED</option><option>COMPLETED</option>
+        <option>ERROR</option><option>CANCELLED</option>
+      </select>
+      <button class="btn btn-primary btn-sm" onclick="loadExecutions()">Refresh</button>
+    </div>
+    <div class="card">
+      <h2>All Job Executions</h2>
+      <div id="exec-table"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- JOBS -->
+  <div id="tab-jobs" class="tab-content">
+    <div class="toolbar">
+      <button class="btn btn-primary btn-sm" onclick="openJobModal()">+ New Job</button>
+    </div>
+    <div class="card">
+      <h2>Jobs</h2>
+      <div id="jobs-table"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- CUSTOMERS -->
+  <div id="tab-customers" class="tab-content">
+    <div class="toolbar">
+      <button class="btn btn-primary btn-sm" onclick="openCustomerModal()">+ New Customer</button>
+    </div>
+    <div class="card">
+      <h2>Customers</h2>
+      <div id="customers-table"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+</main>
+
+<!-- Update Status Modal -->
+<div class="modal" id="status-modal">
+  <div class="modal-box">
+    <h3>Update Job Status</h3>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>New Status</label>
+      <select id="modal-status">
+        <option>RECEIVED</option><option>PROCESSING</option><option>PRINTED</option>
+        <option>SHIPPED</option><option>GENERATED</option><option>DELIVERED</option>
+        <option>COMPLETED</option><option>ERROR</option><option>CANCELLED</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>Stage</label>
+      <input type="text" id="modal-stage" placeholder="e.g. File Ingestion" />
+    </div>
+    <div class="form-group">
+      <label>Notes</label>
+      <input type="text" id="modal-notes" placeholder="Optional notes" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('status-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitStatusUpdate()">Update</button>
+    </div>
+  </div>
+</div>
+
+<!-- New Customer Modal -->
+<div class="modal" id="customer-modal">
+  <div class="modal-box">
+    <h3>New Customer</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Name</label><input type="text" id="c-name" /></div>
+      <div class="form-group"><label>Code</label><input type="text" id="c-code" /></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Contact Email</label><input type="email" id="c-email" /></div>
+      <div class="form-group"><label>Phone</label><input type="text" id="c-phone" /></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('customer-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitCustomer()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- New Job Modal -->
+<div class="modal" id="job-modal">
+  <div class="modal-box">
+    <h3>New Job</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Job Name</label><input type="text" id="j-name" /></div>
+      <div class="form-group"><label>Job Code</label><input type="text" id="j-code" /></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Customer</label><select id="j-customer"></select></div>
+      <div class="form-group"><label>Service Level</label><select id="j-sl"></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Frequency</label>
+        <select id="j-freq"><option>DAILY</option><option>WEEKLY</option><option>MONTHLY</option><option>ON_DEMAND</option></select>
+      </div>
+      <div class="form-group"><label>Expected Time</label><input type="time" id="j-time" /></div>
+    </div>
+    <div class="form-group" style="margin-bottom:12px"><label>Filename Pattern</label>
+      <input type="text" id="j-pattern" placeholder="{customer}_{job}_{date}.pdf" /></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('job-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitJob()">Create</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = '/api';
+let currentExecId = null;
+let serviceLevels = [];
+
+// Clock
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+}, 1000);
+
+// Set default date to today
+document.getElementById('dash-date').value = new Date().toISOString().split('T')[0];
+
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  if (name === 'executions') loadExecutions();
+  if (name === 'jobs') loadJobs();
+  if (name === 'customers') loadCustomers();
+  if (name === 'dashboard') loadDashboard();
+}
+
+function toast(msg, err) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = err ? '#dc2626' : '#1e293b';
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 3000);
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function openModal(id)  { document.getElementById(id).classList.add('open'); }
+
+async function api(path, opts) {
+  const res = await fetch(API + path, { headers: {'Content-Type':'application/json'}, ...opts });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+function badge(status) {
+  return `<span class="badge ${status}">${status}</span>`;
+}
+
+// ── DASHBOARD ──────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  const date = document.getElementById('dash-date').value;
+  try {
+    const [report, execs] = await Promise.all([
+      api(`/reports/daily?date=${date}`),
+      api(`/job-executions/date/${date}`)
+    ]);
+    document.getElementById('s-total').textContent     = report.totalJobs;
+    document.getElementById('s-pending').textContent   = report.pendingJobs;
+    document.getElementById('s-progress').textContent  = report.inProgressJobs;
+    document.getElementById('s-completed').textContent = report.completedJobs;
+    document.getElementById('s-errors').textContent    = report.errorJobs;
+
+    if (!execs.length) {
+      document.getElementById('dash-table').innerHTML = '<div class="empty">No executions for this date. Click "Generate Today\'s Jobs" to create them.</div>';
+      return;
+    }
+    document.getElementById('dash-table').innerHTML = renderExecTable(execs);
+  } catch(e) { toast('Failed to load dashboard: ' + e.message, true); }
+}
+
+async function generateToday() {
+  try {
+    const execs = await api('/job-executions/generate-today', { method: 'POST', body: '{}' });
+    toast(`Generated ${execs.length} job execution(s)`);
+    loadDashboard();
+  } catch(e) { toast('Error: ' + e.message, true); }
+}
+
+// ── EXECUTIONS ─────────────────────────────────────────────────────────────
+async function loadExecutions() {
+  const status = document.getElementById('exec-status-filter').value;
+  try {
+    const execs = status
+      ? await api(`/job-executions/status/${status}`)
+      : await api('/job-executions');
+    document.getElementById('exec-table').innerHTML = execs.length
+      ? renderExecTable(execs)
+      : '<div class="empty">No executions found.</div>';
+  } catch(e) { toast('Failed to load executions', true); }
+}
+
+function renderExecTable(execs) {
+  return `<table>
+    <thead><tr>
+      <th>ID</th><th>Customer</th><th>Job</th><th>Date</th>
+      <th>Expected File</th><th>Status</th><th>Stage</th><th>Actions</th>
+    </tr></thead>
+    <tbody>${execs.map(e => `
+      <tr>
+        <td>${e.id}</td>
+        <td>${e.job.customer.name}</td>
+        <td>${e.job.jobName}</td>
+        <td>${e.executionDate}</td>
+        <td style="font-size:0.8rem;color:#64748b">${e.expectedFilename || '—'}</td>
+        <td>${badge(e.status)}</td>
+        <td>${e.currentStage || '—'}</td>
+        <td><button class="btn btn-sm btn-ghost" onclick="openStatusModal(${e.id})">Update</button></td>
+      </tr>`).join('')}
+    </tbody></table>`;
+}
+
+function openStatusModal(id) {
+  currentExecId = id;
+  document.getElementById('modal-stage').value = '';
+  document.getElementById('modal-notes').value = '';
+  openModal('status-modal');
+}
+
+async function submitStatusUpdate() {
+  const body = {
+    status: document.getElementById('modal-status').value,
+    stage:  document.getElementById('modal-stage').value,
+    notes:  document.getElementById('modal-notes').value,
+  };
+  try {
+    await api(`/job-executions/${currentExecId}/update-status`, { method: 'POST', body: JSON.stringify(body) });
+    toast('Status updated');
+    closeModal('status-modal');
+    loadExecutions();
+    loadDashboard();
+  } catch(e) { toast('Error: ' + e.message, true); }
+}
+
+// ── JOBS ───────────────────────────────────────────────────────────────────
+async function loadJobs() {
+  try {
+    const jobs = await api('/jobs');
+    document.getElementById('jobs-table').innerHTML = jobs.length ? `
+      <table><thead><tr>
+        <th>Code</th><th>Name</th><th>Customer</th><th>Service Level</th>
+        <th>Frequency</th><th>Expected Time</th><th>Status</th>
+      </tr></thead><tbody>${jobs.map(j => `
+        <tr>
+          <td><code>${j.jobCode}</code></td>
+          <td>${j.jobName}</td>
+          <td>${j.customer.name}</td>
+          <td>${j.serviceLevel.name} (${j.serviceLevel.slaHours}h SLA)</td>
+          <td>${j.fileFrequency}</td>
+          <td>${j.expectedTime || '—'}</td>
+          <td>${j.active ? '<span class="badge COMPLETED">Active</span>' : '<span class="badge CANCELLED">Inactive</span>'}</td>
+        </tr>`).join('')}
+      </tbody></table>` : '<div class="empty">No jobs found.</div>';
+  } catch(e) { toast('Failed to load jobs', true); }
+}
+
+async function openJobModal() {
+  try {
+    const [customers, sls] = await Promise.all([api('/customers'), api('/service-levels')]);
+    serviceLevels = sls;
+    document.getElementById('j-customer').innerHTML = customers.map(c =>
+      `<option value='${JSON.stringify({id:c.id})}'>${c.name}</option>`).join('');
+    document.getElementById('j-sl').innerHTML = sls.map(s =>
+      `<option value='${JSON.stringify({id:s.id})}'>${s.name} (${s.slaHours}h)</option>`).join('');
+  } catch(e) {}
+  openModal('job-modal');
+}
+
+async function submitJob() {
+  const body = {
+    jobName: document.getElementById('j-name').value,
+    jobCode: document.getElementById('j-code').value,
+    customer: JSON.parse(document.getElementById('j-customer').value),
+    serviceLevel: JSON.parse(document.getElementById('j-sl').value),
+    fileFrequency: document.getElementById('j-freq').value,
+    expectedTime: document.getElementById('j-time').value || null,
+    fileNamePattern: document.getElementById('j-pattern').value || null,
+    active: true,
+  };
+  try {
+    await api('/jobs', { method: 'POST', body: JSON.stringify(body) });
+    toast('Job created');
+    closeModal('job-modal');
+    loadJobs();
+  } catch(e) { toast('Error: ' + e.message, true); }
+}
+
+// ── CUSTOMERS ──────────────────────────────────────────────────────────────
+async function loadCustomers() {
+  try {
+    const customers = await api('/customers');
+    document.getElementById('customers-table').innerHTML = customers.length ? `
+      <table><thead><tr>
+        <th>Code</th><th>Name</th><th>Email</th><th>Phone</th><th>Status</th>
+      </tr></thead><tbody>${customers.map(c => `
+        <tr>
+          <td><code>${c.code}</code></td>
+          <td>${c.name}</td>
+          <td>${c.contactEmail || '—'}</td>
+          <td>${c.contactPhone || '—'}</td>
+          <td>${c.active ? '<span class="badge COMPLETED">Active</span>' : '<span class="badge CANCELLED">Inactive</span>'}</td>
+        </tr>`).join('')}
+      </tbody></table>` : '<div class="empty">No customers found.</div>';
+  } catch(e) { toast('Failed to load customers', true); }
+}
+
+function openCustomerModal() { openModal('customer-modal'); }
+
+async function submitCustomer() {
+  const body = {
+    name: document.getElementById('c-name').value,
+    code: document.getElementById('c-code').value,
+    contactEmail: document.getElementById('c-email').value,
+    contactPhone: document.getElementById('c-phone').value,
+    active: true,
+  };
+  try {
+    await api('/customers', { method: 'POST', body: JSON.stringify(body) });
+    toast('Customer created');
+    closeModal('customer-modal');
+    loadCustomers();
+  } catch(e) { toast('Error: ' + e.message, true); }
+}
+
+// ── Missing endpoint: /api/service-levels ──────────────────────────────────
+// Load dashboard on startup
+loadDashboard();
+</script>
+</body>
+</html>
